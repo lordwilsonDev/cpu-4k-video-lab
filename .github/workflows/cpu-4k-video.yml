@@ -1,0 +1,132 @@
+name: CPU 4K video pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: "Which trial to run"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - source_a_push
+          - source_a_pull
+          - source_b_push
+      run_regression:
+        description: "Run deterministic SVT-AV1 7-frame and 120-frame regression"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-4k-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install CPU tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-pil python3-numpy jq
+          echo "--- ffmpeg ---"
+          ffmpeg -version | head -5
+          echo "--- av1 encoders ---"
+          ffmpeg -hide_banner -encoders | grep -i av1
+          python3 - <<'PY'
+          import PIL, numpy
+          print("Pillow", PIL.__version__, "numpy", numpy.__version__)
+          PY
+
+      - name: Record runner and CPU-only facts
+        run: |
+          mkdir -p evidence
+          python3 pipeline/runner_info.py --out evidence/runner_info.json
+
+      - name: Validate committed source images
+        run: |
+          set -euo pipefail
+          python3 pipeline/check_assets.py
+          sha256sum assets/source_a.png assets/source_b.png
+          sha256sum assets/manifest.json
+
+      - name: Run controls before each measured trial
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_one() {
+            local trial="$1" source="$2" prompt="$3"
+            echo "=================================================="
+            echo "TRIAL ${trial} | ${source} | ${prompt}"
+            echo "=================================================="
+            bash scripts/run_trial.sh "${trial}" "${source}" "${prompt}"
+          }
+          case "${{ inputs.trial }}" in
+            all)
+              run_one source_a_push source_a.png "slow push in toward the center"
+              run_one source_a_pull source_a.png "slow pull back from the center"
+              run_one source_b_push source_b.png "slow push in toward the center"
+              ;;
+            source_a_push)
+              run_one source_a_push source_a.png "slow push in toward the center"
+              ;;
+            source_a_pull)
+              run_one source_a_pull source_a.png "slow pull back from the center"
+              ;;
+            source_b_push)
+              run_one source_b_push source_b.png "slow push in toward the center"
+              ;;
+            *)
+              echo "Unknown trial input: ${{ inputs.trial }}" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Deterministic SVT-AV1 regression
+        if: ${{ inputs.run_regression }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/regression
+          set +e
+          python3 pipeline/cgroup_run.py \
+            --outdir evidence/regression \
+            --limit-bytes 6000000000 \
+            --swap-max 0 \
+            --label regression \
+            -- \
+            python3 pipeline/regression_svt.py --outdir evidence/regression/run \
+            > evidence/regression/stdout.json 2> evidence/regression/stderr.txt
+          CODE=$?
+          set -e
+          echo "${CODE}" > evidence/regression/exit_code.txt
+          echo "regression exit code: ${CODE}"
+          test "${CODE}" -eq 0
+
+      - name: Summarize evidence
+        if: always()
+        run: |
+          python3 pipeline/summarize.py --evidence evidence --output evidence/SUMMARY.json --markdown evidence/SUMMARY.md || true
+          if [ -f evidence/SUMMARY.md ]; then
+            cat evidence/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-4k-video-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Gate on required results
+        if: always()
+        run: |
+          python3 pipeline/gate.py --evidence evidence --trial "${{ inputs.trial }}" --regression "${{ inputs.run_regression }}"
