@@ -1,8 +1,10 @@
 # PASS / FAIL / UNVERIFIED table
 
-Final Actions run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
+Final preset 10 Actions run (historical baseline): https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
 
-Final evidence artifact: `cpu-4k-video-evidence-51740453524-1` on that run. The artifact root is the contents of `evidence/`.
+Current default verified run (preset 11 + `lp=2`, all three trials): https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51752123322. Evidence artifact: `cpu-4k-video-evidence-51752123322-1`. All three trials passed the same controls, cgroup boundary, full decode and motion checks; peak memory was 5,115,469,824 / 5,134,970,880 / 5,165,527,040 bytes. See [MAIN_PRESET11_RUN.md](MAIN_PRESET11_RUN.md).
+
+Final evidence artifact for the preset 10 baseline: `cpu-4k-video-evidence-51740453524-1` on that run. The artifact root is the contents of `evidence/`.
 
 | Requirement | Status | Evidence |
 |---|---|---|
@@ -47,8 +49,8 @@ Final evidence artifact: `cpu-4k-video-evidence-51740453524-1` on that run. The 
 
 ## First bottleneck and next test
 
-- **First bottleneck:** memory. Highest peak 5,728,964,608 bytes is about 95.5% of the 6,000,000,000 byte limit (271,035,392 bytes headroom).
-- **One change worth testing next:** SVT-AV1 preset 11 (optionally `lp=2`) on the same raw stream, comparing `memory.peak` and encode time separately while keeping all full-decode and motion checks.
+- **First bottleneck:** memory. In the preset 10 baseline, highest peak 5,728,964,608 bytes was about 95.5% of the 6,000,000,000 byte limit (271,035,392 bytes headroom).
+- **Follow-up completed:** SVT-AV1 preset 11 + `lp=2` was tested on the same raw stream, then run across all three trials in the main workflow (51752123322). It passed full decode and motion checks and lowered peak memory on every trial. Highest peak is now 5,165,527,040 bytes (834,472,960 bytes headroom). It is the default for measured trials; the gate expects preset 11 with `lp=2` unless a dispatch overrides it.
 
 ## Regression check and retrieval
 

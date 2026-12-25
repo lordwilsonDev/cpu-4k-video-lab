@@ -39,13 +39,15 @@ Supported prompts tested:
 - `slow push in toward the center` → direction `in`, zoom 1.00→1.15.
 - `slow pull back from the center` → direction `out`, zoom 1.15→1.00.
 
-Measured trials:
+Measured trials (these commands now default to preset 11 + `lp=2`):
 
 ```bash
 bash scripts/run_trial.sh source_a_push source_a.png "slow push in toward the center"
 bash scripts/run_trial.sh source_a_pull source_a.png "slow pull back from the center"
 bash scripts/run_trial.sh source_b_push source_b.png "slow push in toward the center"
 ```
+
+The final run 51740453524 used preset 10 with no extra params. The current default is preset 11 with `-svtav1-params lp=2`, verified in run 51752123322; the commands above accept optional 4th and 5th arguments to override the encoder.
 
 Each `run_trial.sh` runs `controls.py`, `resource_controls.py`, then:
 
@@ -122,7 +124,7 @@ All three clips: codec `av1`, 3840×2160, `r_frame_rate=24/1`, `avg_frame_rate=2
 
 ## First bottleneck and next test
 
-First bottleneck: memory headroom. The highest peak is 5,728,964,608 bytes, about 95.5% of the 6,000,000,000 byte limit. Next test: SVT-AV1 preset 11 (optionally `lp=2`) on the same raw stream, comparing `memory.peak` and encode time separately while keeping full decode and motion checks.
+First bottleneck: memory headroom. In the preset 10 final run 51740453524 the highest peak was 5,728,964,608 bytes, about 95.5% of the 6,000,000,000 byte limit. Next test: SVT-AV1 preset 11 with `lp=2` on the same raw stream, comparing `memory.peak` and encode time separately while keeping full decode and motion checks. That test ran in 51743930041 and then across all three trials in the main workflow run 51752123322. It passed and lowered peak memory on every trial, so preset 11 + `lp=2` is now the default. Highest peak is 5,165,527,040 bytes, leaving 834,472,960 bytes of headroom. See [MAIN_PRESET11_RUN.md](MAIN_PRESET11_RUN.md).
 
 ## Regression retrieval
 
