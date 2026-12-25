@@ -18,6 +18,16 @@ on:
         required: true
         default: true
         type: boolean
+      preset:
+        description: "SVT-AV1 preset for all measured trials"
+        required: true
+        default: "10"
+        type: string
+      svtav1_params:
+        description: "Extra SVT-AV1 params for all measured trials (empty for none)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -61,14 +71,17 @@ jobs:
 
       - name: Run controls before each measured trial
         shell: bash
+        env:
+          TRIAL_PRESET: ${{ inputs.preset }}
+          TRIAL_SVT_PARAMS: ${{ inputs.svtav1_params }}
         run: |
           set -euo pipefail
           run_one() {
             local trial="$1" source="$2" prompt="$3"
             echo "=================================================="
-            echo "TRIAL ${trial} | ${source} | ${prompt}"
+            echo "TRIAL ${trial} | ${source} | ${prompt} | preset ${TRIAL_PRESET} | params ${TRIAL_SVT_PARAMS:-none}"
             echo "=================================================="
-            bash scripts/run_trial.sh "${trial}" "${source}" "${prompt}"
+            bash scripts/run_trial.sh "${trial}" "${source}" "${prompt}" "${TRIAL_PRESET}" "${TRIAL_SVT_PARAMS}"
           }
           case "${{ inputs.trial }}" in
             all)
@@ -116,14 +129,18 @@ jobs:
         if: always()
         run: |
           python3 pipeline/summarize.py --evidence evidence --output evidence/SUMMARY.json --markdown evidence/SUMMARY.md || true
-          if [ -f evidence/SUMMARY.md ]; then
+          python3 pipeline/main_preset11_report.py --evidence evidence --json evidence/MAIN_PRESET11_REPORT.json --markdown evidence/MAIN_PRESET11_REPORT.md || true
+          if [ -f evidence/MAIN_PRESET11_REPORT.md ]; then
+            cat evidence/MAIN_PRESET11_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f evidence/SUMMARY.md ]; then
             cat evidence/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Gate on required results
         if: always()
         run: |
-          python3 pipeline/gate.py --evidence evidence --trial "${{ inputs.trial }}" --regression "${{ inputs.run_regression }}"
+          python3 pipeline/gate.py --evidence evidence --trial "${{ inputs.trial }}" --regression "${{ inputs.run_regression }}" \
+            --expect-preset "${{ inputs.preset }}" --expect-svtav1-params "${{ inputs.svtav1_params }}"
 
       - name: Upload evidence artifact
         if: always()
