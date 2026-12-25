@@ -10,7 +10,7 @@ The pipeline is a chain of small machines. Each machine receives something, chan
 | C2 | Prompt interpreter | It turns the sentence into a camera move, or refuses. | Only `slow push in toward the center` (zoom 1.00→1.15) and `slow pull back from the center` (zoom 1.15→1.00) are accepted. Blank/other prompts exit 3. |
 | C3 | Motion / frame generator | It draws 240 4K pictures by zooming the source image. | ffmpeg `zoompan` with `d=1`, 24 fps, output 3840×2160, exactly 240 frames, then `format=yuv420p`. |
 | C4 | Frame transport | It carries each raw picture to the encoder one at a time. | Raw yuv420p stream file; exact size `3840×2160×1.5×240 = 2,985,984,000` bytes. Stages run sequentially, so the encoder waits for generation to finish. |
-| C5 | Encoder | It squeezes the pictures into an AV1 stream. | ffmpeg `libsvtav1`, preset 10, CRF 42, GOP 24, then stream-copy mux to silent MP4. |
+| C5 | Encoder | It squeezes the pictures into an AV1 stream. | ffmpeg `libsvtav1`, preset 11, CRF 42, GOP 24, `-svtav1-params lp=2`, then stream-copy mux to silent MP4. |
 | C6 | Verifier | It opens the finished movie and checks every picture and the motion. | Full decode; AV1; 3840×2160; 24/1 fps; 240 decoded frame hashes; 10.000 s; no audio; green-ring radius trend matches direction. |
 | C7 | Artifact uploader | It saves the clips, manifests and logs for the viewer. | `actions/upload-artifact@v4`, path `evidence/`, always runs, 30-day retention. |
 | R1 | Runner | It is the CPU computer that runs the job. | GitHub-hosted `ubuntu-latest` (Ubuntu 26.04, 4 vCPU, no GPU). Manual workflow, 45-minute job timeout. |
@@ -27,7 +27,7 @@ The pipeline is a chain of small machines. Each machine receives something, chan
 | K5 | Output must fully decode as 240 frames, 3840×2160, 24 fps, 10.000 s, no audio. | `verify.py` (C6) | Any failure blocks the success manifest; exit 6. |
 | K6 | Motion must be present and in the requested direction. | `verify.py` (C6) | 240 unique frame hashes; sampled green ring radius delta at least 5 px at 960×540 and slope sign must match. Static or opposite motion is rejected. |
 | K7 | Peak memory must be strictly below 6,000,000,000 bytes with swap disabled. | `cgroup_run.py` (M1) | Kernel enforces `memory.max`; OOM kills the group (`exit 8`). Gate requires `memory.peak < 6,000,000,000`, `memory.swap.max = 0`, empty `cgroup.procs` after exit. |
-| K8 | Only a passing, matching manifest can be delivered. | `run_pipeline.py` + `gate.py` | Stale `manifest.json`/`clip.mp4` are deleted at start. Failure writes only `manifest.failed.json`. Gate must pass before the job is green. |
+| K8 | Only a passing, matching manifest can be delivered. | `run_pipeline.py` + `gate.py` | Stale `manifest.json`/`clip.mp4` are deleted at start. Failure writes only `manifest.failed.json`. Gate must pass before the job is green. The gate expects preset 11 + `lp=2` by default; the experiment workflow skips this check because it compares mixed encoders. |
 
 ## Connections — what moves on each arrow
 
@@ -87,7 +87,7 @@ Verified correction saved: the new commit, the passing manifest, and the artifac
 
 ## Passing example through the map
 
-Trial `source_a_push` on Run 3:
+Trial `source_a_push` on Run 3 (preset 10 history; the current default is preset 11 + `lp=2`, measured in run 51752123322):
 
 1. C1 reads `assets/source_a.png`: 3840×2160 PNG, SHA-256 `343444e5…c6b0a5e`, 105,979 bytes.
 2. C2 reads `slow push in toward the center` → direction `in`, zoom 1.00→1.15.
