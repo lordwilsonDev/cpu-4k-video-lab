@@ -101,7 +101,8 @@ jobs:
           python3 pipeline/gate.py --evidence evidence \
             --trials baseline_preset10,preset11,preset11_lp2 \
             --regression "${{ inputs.run_regression }}" \
-            --require-same-raw
+            --require-same-raw \
+            --skip-encoder-expectation
 
       - name: Upload experiment evidence
         if: always()

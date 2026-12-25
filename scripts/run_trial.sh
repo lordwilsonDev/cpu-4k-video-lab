@@ -5,11 +5,13 @@ set -euo pipefail
 TRIAL="${1:?trial name}"
 SOURCE="${2:?source filename in assets/}"
 PROMPT="${3:?motion prompt}"
-PRESET="${4:-10}"
-SVT_PARAMS="${5:-}"
-EXTRA_ARGS=()
-if [ -n "${SVT_PARAMS}" ]; then
-  EXTRA_ARGS+=(--svtav1-params "${SVT_PARAMS}")
+# Default encoder settings for measured trials: SVT-AV1 preset 11 with lp=2.
+# An explicit empty 5th argument disables extra SVT-AV1 params.
+PRESET="${4:-11}"
+if [ "$#" -ge 5 ]; then
+  SVT_PARAMS="$5"
+else
+  SVT_PARAMS="lp=2"
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,7 +37,7 @@ python3 pipeline/cgroup_run.py \
     --outdir "${BASE}/run" \
     --run-id "${TRIAL}" \
     --preset "${PRESET}" \
-    "${EXTRA_ARGS[@]}" \
+    --svtav1-params "${SVT_PARAMS}" \
   > "${BASE}/run_stdout.json" 2> "${BASE}/run_stderr.txt"
 CODE=$?
 set -e
