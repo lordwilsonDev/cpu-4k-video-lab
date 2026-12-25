@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Fail the Actions job unless measured trials, controls, cgroup boundary and regression pass."""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from common import write_json, MEMORY_LIMIT_BYTES
+from summarize import collect, ALL_TRIALS, EXPECTED_DIRECTION
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--evidence", default="evidence")
+    ap.add_argument("--trial", default="all")
+    ap.add_argument("--regression", default="true")
+    args = ap.parse_args()
+    evidence = Path(args.evidence)
+    summary = collect(evidence)
+    expected = ALL_TRIALS if args.trial == "all" else [args.trial]
+    failures: list[str] = []
+
+    for name in expected:
+        t = summary["trials"].get(name)
+        if not t:
+            failures.append(f"{name}: trial directory missing")
+            continue
+        if t.get("exit_code") != 0:
+            failures.append(f"{name}: exit_code={t.get('exit_code')}")
+        manifest = t.get("manifest")
+        if not manifest or manifest.get("status") != "pass":
+            failures.append(f"{name}: success manifest missing")
+            continue
+        if not t.get("controls_all_pass"):
+            failures.append(f"{name}: controls did not all pass")
+        if not t.get("resource_controls_all_pass"):
+            failures.append(f"{name}: resource controls did not all pass")
+        cg = t.get("cgroup") or {}
+        mem = manifest.get("memory") or {}
+        if cg.get("outcome") != "ok":
+            failures.append(f"{name}: cgroup outcome={cg.get('outcome')}")
+        if not cg.get("enforced") or not mem.get("enforced"):
+            failures.append(f"{name}: cgroup not enforced")
+        if cg.get("requested_limit_bytes") != MEMORY_LIMIT_BYTES:
+            failures.append(f"{name}: cgroup limit={cg.get('requested_limit_bytes')} != {MEMORY_LIMIT_BYTES}")
+        peak = cg.get("memory_peak_bytes")
+        if not isinstance(peak, int) or peak >= MEMORY_LIMIT_BYTES:
+            failures.append(f"{name}: memory peak={peak} is not strictly below {MEMORY_LIMIT_BYTES}")
+        if cg.get("memory_swap_max_raw") != "0":
+            failures.append(f"{name}: memory.swap.max={cg.get('memory_swap_max_raw')} != 0")
+        if not cg.get("procs_empty_after_exit"):
+            failures.append(f"{name}: cgroup had processes left after exit: {cg.get('cgroup_procs_after_exit')}")
+        ver = manifest.get("verification") or {}
+        if not ver.get("ok"):
+            failures.append(f"{name}: verification not ok")
+        expected_dir = EXPECTED_DIRECTION.get(name)
+        actual_dir = (manifest.get("prompt") or {}).get("direction")
+        if expected_dir and actual_dir != expected_dir:
+            failures.append(f"{name}: expected direction {expected_dir}, got {actual_dir}")
+        obs = ver.get("observed") or {}
+        if obs.get("width") != 3840 or obs.get("height") != 2160:
+            failures.append(f"{name}: output not 3840x2160")
+        if obs.get("frames") != 240:
+            failures.append(f"{name}: decoded frames={obs.get('frames')}")
+        if abs(float(obs.get("format_duration") or 0) - 10.0) > 0.02:
+            failures.append(f"{name}: duration={obs.get('format_duration')}")
+
+    if str(args.regression).lower() == "true":
+        reg = summary.get("regression") or {}
+        result = reg.get("result") or {}
+        cg = reg.get("cgroup") or {}
+        if reg.get("exit_code") != 0:
+            failures.append(f"regression: exit_code={reg.get('exit_code')}")
+        if not result.get("all_pass"):
+            failures.append("regression: byte-for-byte checks did not all pass")
+        if cg.get("outcome") != "ok":
+            failures.append(f"regression: cgroup outcome={cg.get('outcome')}")
+        peak = cg.get("memory_peak_bytes")
+        if not isinstance(peak, int) or peak >= MEMORY_LIMIT_BYTES:
+            failures.append(f"regression: memory peak={peak} not strictly below limit")
+
+    report = {
+        "trial_input": args.trial,
+        "regression_required": str(args.regression).lower() == "true",
+        "expected_trials": expected,
+        "pass": len(failures) == 0,
+        "failures": failures,
+    }
+    write_json(evidence / "GATE.json", report)
+    print(report)
+    return 0 if report["pass"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
