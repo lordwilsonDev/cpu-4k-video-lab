@@ -1,13 +1,13 @@
 # PASS / FAIL / UNVERIFIED table
 
-Actions run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/FINAL_RUN_ID
+Final Actions run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
 
-Evidence artifact: `cpu-4k-video-evidence-<run id>-1` on that run. Artifact contents are the files under `evidence/` (archive root is the contents of `evidence/`).
+Final evidence artifact: `cpu-4k-video-evidence-51740453524-1` on that run. The artifact root is the contents of `evidence/`.
 
 | Requirement | Status | Evidence |
 |---|---|---|
 | Silent 3840×2160, 24 fps, exactly 240 decoded frames, 10.000 s playable clip | **PASS** | Three clips, each `verification.ok=true`: 3840×2160, 24/1 fps, 240 decoded frame hashes, format and stream duration 10.0 s, no audio stream, AV1. See each `<trial>/run/verification.json`. |
-| Peak memory below 6,000,000,000 bytes across generation, rendering, children, encode, mux, verify | **PASS** | One cgroup per trial: peaks 5,656,227,840 / 5,663,105,024 / 5,722,517,504 bytes. All below 6,000,000,000. `memory.events` all zero. |
+| Peak memory below 6,000,000,000 bytes across generation, rendering, children, encode, mux, verify | **PASS** | One cgroup per trial: peaks 5,720,133,632 / 5,692,030,976 / 5,728,964,608 bytes. All below 6,000,000,000. `memory.events` all zero. |
 | Swap disabled for measured process group | **PASS** | `memory.swap.max = 0`; `memory.swap.current = 0` in all measured `cgroup.json` files. |
 | One enforced cgroup v2 boundary containing the full measured process tree | **PASS** | `memory.max` requested 6,000,000,000, kernel effective 5,999,996,928; child writes its PID to `cgroup.procs` before exec; `cgroup.procs` empty after exit; outcome `ok`. |
 | Capture `memory.max`, `memory.swap.max`, `memory.peak`, `memory.events` | **PASS** | All four are in every measured `run/cgroup.json`; `runner_info.json` records cgroup v2 mount and root files. |
@@ -17,7 +17,7 @@ Evidence artifact: `cpu-4k-video-evidence-<run id>-1` on that run. Artifact cont
 | Show decoded motion matches each requested direction | **PASS** | Sampled green-ring radius at 960×540: push `150.241→172.808` px (delta `+22.567`, slope `+0.094434` px/frame); pull `172.779→150.228` px (delta `−22.551`, slope `−0.094277`). `source_b_push`: `150.255→172.808`, delta `+22.553`. 240 unique decoded frame hashes per clip. |
 | Record generation time, encode time, verification time, elapsed time to verified file separately; render speed separately | **PASS** | `manifest.json.timings` and `render_speed`: see table below. Elapsed total is measured from validation start through verification completion. |
 | Keep byte-for-byte SVT-AV1 regression check | **PASS** | `regression/run/regression.json`: 7-frame and 120-frame streams each encoded twice with `libsvtav1 lp=1`; both pairs byte-identical. Hashes listed in EVIDENCE.md. |
-| Measure encoding speedup separately | **UNVERIFIED** | Encode speed is recorded per clip (20.510–25.259 fps), but no upstream/candidate pair exists to compare, so no speedup is claimed. |
+| Measure encoding speedup separately | **UNVERIFIED** | Encode speed is recorded per clip (15.843–20.211 fps), but no upstream/candidate pair exists to compare, so no speedup is claimed. |
 | Start from existing SVT-AV1 handoff, workflow/evidence run 51711037245, pinned upstream/candidate revisions, earlier 7/120 baseline | **FAIL** | Handoff, repository, run 51711037245 and pinned revisions were not found in workspace or connected GitHub account. This is a fresh self-contained reconstruction. The earlier baseline is not available. |
 | Pass 1: follow only START-HERE.md; preserve first attempt, first confusion, recovery | **PASS** | `docs/NOVICE_LOG.md`; failed runs 51737851915 and 51738339428 preserved; first confusion was missing `GATE.json` in the failed artifact, fixed by gating before upload. |
 | Run negative controls and intact control before each measured trial | **PASS** | Each trial has `controls/results.json` (15/15 pass, including `video_intact_control`) and `resource_controls/results.json` (4/4 pass) written before the measured run. |
@@ -37,17 +37,17 @@ Evidence artifact: `cpu-4k-video-evidence-<run id>-1` on that run. Artifact cont
 | Genuine model-generated motion under CPU/memory limits | **UNVERIFIED (not attempted)** | This milestone is explicitly procedural image motion. No local generative video model was tested, so no blocker for a model backend is claimed. |
 | Final handoff: clips, beginner steps, novice log, diagrams, reconstruction, table, run link, filenames, prompts, commands, timings, peak memory, manifests, first bottleneck, next test, regressions | **PASS** | This repo's `START-HERE.md`, `docs/`, and the artifact linked above. |
 
-## Raw timings
+## Raw timings (final run)
 
 | Trial | Validation s | Generation s | Encode s | Mux s | Verification s | Total to verified s | Generation fps | Encode fps | End-to-end fps |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| source_a_push | 0.088201 | 12.781510 | 9.524115 | 0.059982 | 7.344652 | 29.833593 | 18.7771 | 25.1992 | 8.0446 |
-| source_a_pull | 0.088032 | 12.394542 | 9.501526 | 0.058161 | 7.279338 | 29.357152 | 19.3634 | 25.2591 | 8.1752 |
-| source_b_push | 0.071836 | 12.898064 | 11.701500 | 0.063521 | 7.749270 | 32.519040 | 18.6074 | 20.5102 | 7.3803 |
+| source_a_push | 0.109341 | 10.613477 | 12.009627 | 0.069513 | 8.484226 | 31.326828 | 22.6128 | 19.9840 | 7.6612 |
+| source_a_pull | 0.111244 | 12.086302 | 11.874460 | 0.071903 | 8.433132 | 32.618219 | 19.8572 | 20.2114 | 7.3579 |
+| source_b_push | 0.087370 | 10.931814 | 15.148729 | 0.082181 | 9.122712 | 35.413037 | 21.9543 | 15.8429 | 6.7772 |
 
 ## First bottleneck and next test
 
-- **First bottleneck:** memory. Highest peak 5,722,517,504 bytes is about 95.4% of the 6,000,000,000 byte limit.
+- **First bottleneck:** memory. Highest peak 5,728,964,608 bytes is about 95.5% of the 6,000,000,000 byte limit (271,035,392 bytes headroom).
 - **One change worth testing next:** SVT-AV1 preset 11 (optionally `lp=2`) on the same raw stream, comparing `memory.peak` and encode time separately while keeping all full-decode and motion checks.
 
 ## Regression check and retrieval

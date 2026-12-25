@@ -8,6 +8,8 @@ A CPU-only 4K image-to-video milestone on a standard GitHub-hosted Linux runner.
 - Prompt pair: `slow push in toward the center` and `slow pull back from the center`.
 - Sources: two public-safe synthetic 4K PNG test cards generated deterministically by `pipeline/make_assets.py`; dimensions and SHA-256 hashes are recorded before use and copied into the evidence artifact.
 
+Final passing run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
+
 Start with [START-HERE.md](START-HERE.md).
 
 Documentation:

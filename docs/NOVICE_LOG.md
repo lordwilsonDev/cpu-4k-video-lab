@@ -87,8 +87,19 @@ Fix: gate now runs before upload; summary ignores the `regression` folder when c
 
 ## Final clean run
 
-- Run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/FINAL_RUN_ID
-- Result recorded after the final workflow dispatch.
+- Run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
+- Commit: `2c41fa2249f0629460da7f0acaeafdc2b15005c8`
+- Result: **PASS**
+
+All steps passed, including gate before upload. The artifact contains `GATE.json` with `pass: true` and all three clips. Clip SHA-256 values are identical to Run 3.
+
+| Trial | Clip bytes | Peak memory bytes | Total seconds | Direction delta (960×540 ring radius) |
+|---|---:|---:|---:|---:|
+| source_a_push | 1,437,663 | 5,720,133,632 | 31.327 | +22.567 px |
+| source_a_pull | 1,484,344 | 5,692,030,976 | 32.618 | −22.551 px |
+| source_b_push | 2,068,308 | 5,728,964,608 | 35.413 | +22.553 px |
+
+First bottleneck remains memory headroom: highest peak is 5,728,964,608 bytes, about 95.5% of 6,000,000,000.
 
 ## What I would tell the next beginner
 
