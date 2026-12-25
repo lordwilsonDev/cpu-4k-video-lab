@@ -17,6 +17,8 @@ def main() -> int:
     ap.add_argument("--trials", default=None, help="Comma-separated trial names for an experiment")
     ap.add_argument("--regression", default="true")
     ap.add_argument("--require-same-raw", action="store_true")
+    ap.add_argument("--expect-preset", type=int, default=None)
+    ap.add_argument("--expect-svtav1-params", default=None)
     args = ap.parse_args()
     evidence = Path(args.evidence)
     only = [x.strip() for x in args.trials.split(",") if x.strip()] if args.trials else None
@@ -65,6 +67,13 @@ def main() -> int:
         ver = manifest.get("verification") or {}
         if not ver.get("ok"):
             failures.append(f"{name}: verification not ok")
+        encoder = manifest.get("encoder") or {}
+        if args.expect_preset is not None and encoder.get("preset") != args.expect_preset:
+            failures.append(f"{name}: encoder preset={encoder.get('preset')} != {args.expect_preset}")
+        if args.expect_svtav1_params is not None:
+            expected_params = args.expect_svtav1_params.strip() or None
+            if encoder.get("svtav1_params") != expected_params:
+                failures.append(f"{name}: encoder svtav1_params={encoder.get('svtav1_params')!r} != {expected_params!r}")
         expected_dir = EXPECTED_DIRECTION.get(name)
         actual_dir = (manifest.get("prompt") or {}).get("direction")
         if expected_dir and actual_dir != expected_dir:
@@ -102,6 +111,8 @@ def main() -> int:
         "trial_input": args.trial if not only else "experiment",
         "regression_required": str(args.regression).lower() == "true",
         "require_same_raw": bool(args.require_same_raw),
+        "expected_preset": args.expect_preset,
+        "expected_svtav1_params": (args.expect_svtav1_params.strip() or None) if args.expect_svtav1_params is not None else None,
         "raw_sha256": raw_hashes,
         "expected_trials": expected,
         "pass": len(failures) == 0,
