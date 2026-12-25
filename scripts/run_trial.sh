@@ -5,6 +5,12 @@ set -euo pipefail
 TRIAL="${1:?trial name}"
 SOURCE="${2:?source filename in assets/}"
 PROMPT="${3:?motion prompt}"
+PRESET="${4:-10}"
+SVT_PARAMS="${5:-}"
+EXTRA_ARGS=()
+if [ -n "${SVT_PARAMS}" ]; then
+  EXTRA_ARGS+=(--svtav1-params "${SVT_PARAMS}")
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -28,6 +34,8 @@ python3 pipeline/cgroup_run.py \
     --prompt "${PROMPT}" \
     --outdir "${BASE}/run" \
     --run-id "${TRIAL}" \
+    --preset "${PRESET}" \
+    "${EXTRA_ARGS[@]}" \
   > "${BASE}/run_stdout.json" 2> "${BASE}/run_stderr.txt"
 CODE=$?
 set -e

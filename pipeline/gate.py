@@ -14,12 +14,16 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", default="evidence")
     ap.add_argument("--trial", default="all")
+    ap.add_argument("--trials", default=None, help="Comma-separated trial names for an experiment")
     ap.add_argument("--regression", default="true")
+    ap.add_argument("--require-same-raw", action="store_true")
     args = ap.parse_args()
     evidence = Path(args.evidence)
-    summary = collect(evidence)
-    expected = ALL_TRIALS if args.trial == "all" else [args.trial]
+    only = [x.strip() for x in args.trials.split(",") if x.strip()] if args.trials else None
+    summary = collect(evidence, only_trials=only)
+    expected = only if only else (ALL_TRIALS if args.trial == "all" else [args.trial])
     failures: list[str] = []
+    raw_hashes: dict[str, str | None] = {}
 
     for name in expected:
         t = summary["trials"].get(name)
@@ -29,6 +33,7 @@ def main() -> int:
         if t.get("exit_code") != 0:
             failures.append(f"{name}: exit_code={t.get('exit_code')}")
         manifest = t.get("manifest")
+        raw_hashes[name] = ((manifest or {}).get("raw") or {}).get("sha256")
         if not manifest or manifest.get("status") != "pass":
             failures.append(f"{name}: success manifest missing")
             continue
@@ -72,6 +77,13 @@ def main() -> int:
         if abs(float(obs.get("format_duration") or 0) - 10.0) > 0.02:
             failures.append(f"{name}: duration={obs.get('format_duration')}")
 
+    if args.require_same_raw:
+        values = list(raw_hashes.values())
+        if not values or any(not v for v in values):
+            failures.append(f"same raw stream: missing raw sha256: {raw_hashes}")
+        elif len(set(values)) != 1:
+            failures.append(f"same raw stream: raw sha256 values differ: {raw_hashes}")
+
     if str(args.regression).lower() == "true":
         reg = summary.get("regression") or {}
         result = reg.get("result") or {}
@@ -87,8 +99,10 @@ def main() -> int:
             failures.append(f"regression: memory peak={peak} not strictly below limit")
 
     report = {
-        "trial_input": args.trial,
+        "trial_input": args.trial if not only else "experiment",
         "regression_required": str(args.regression).lower() == "true",
+        "require_same_raw": bool(args.require_same_raw),
+        "raw_sha256": raw_hashes,
         "expected_trials": expected,
         "pass": len(failures) == 0,
         "failures": failures,

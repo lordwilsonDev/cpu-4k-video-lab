@@ -14,6 +14,9 @@ EXPECTED_DIRECTION = {
     "source_a_push": "in",
     "source_a_pull": "out",
     "source_b_push": "in",
+    "baseline_preset10": "in",
+    "preset11": "in",
+    "preset11_lp2": "in",
 }
 
 
@@ -26,10 +29,11 @@ def _load(path: Path):
     return None
 
 
-def collect(evidence: Path) -> dict:
+def collect(evidence: Path, only_trials: list[str] | None = None) -> dict:
     trials = {}
-    names = list(ALL_TRIALS)
-    if evidence.exists():
+    names = list(only_trials) if only_trials else list(ALL_TRIALS)
+    # Include any additional trial directories present in the normal workflow.
+    if only_trials is None and evidence.exists():
         for d in sorted(evidence.iterdir()):
             if d.is_dir() and (d / "run").exists() and d.name not in names and d.name != "regression":
                 names.append(d.name)
@@ -94,6 +98,7 @@ def to_markdown(summary: dict) -> str:
     lines.append("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for name, t in summary.get("trials", {}).items():
         m = t.get("manifest")
+        cg = t.get("cgroup") or {}
         if m:
             tim = m.get("timings", {})
             mem = m.get("memory", {})
@@ -135,9 +140,11 @@ def main() -> int:
     ap.add_argument("--evidence", default="evidence")
     ap.add_argument("--output", default="evidence/SUMMARY.json")
     ap.add_argument("--markdown", default="evidence/SUMMARY.md")
+    ap.add_argument("--trials", default=None, help="Comma-separated trial names to collect")
     args = ap.parse_args()
     evidence = Path(args.evidence)
-    summary = collect(evidence)
+    only = [x.strip() for x in args.trials.split(",") if x.strip()] if args.trials else None
+    summary = collect(evidence, only_trials=only)
     write_json(args.output, summary)
     md = to_markdown(summary)
     Path(args.markdown).write_text(md)

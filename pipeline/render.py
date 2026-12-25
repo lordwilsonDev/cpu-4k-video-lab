@@ -32,7 +32,11 @@ def _run_ffmpeg(cmd: list[str], stage: str, timeout: int = 1800) -> None:
 
 
 def generate_frames(source: str | Path, spec: dict, raw_path: str | Path) -> list[str]:
-    """Generate exactly 240 4K yuv420p frames into a raw stream file."""
+    """Generate exactly 240 4K yuv420p frames into a raw stream file.
+
+    The raw file is a bounded transport buffer: frames are written one at a
+    time and are never all held in RAM.
+    """
     z0 = float(spec["zoom_start"])
     z1 = float(spec["zoom_end"])
     zoom_expr = f"{z0}+({z1}-{z0})*on/{FRAMES - 1}"
@@ -60,7 +64,7 @@ def generate_frames(source: str | Path, spec: dict, raw_path: str | Path) -> lis
     return cmd
 
 
-def encode_ivf(raw_path: str | Path, ivf_path: str | Path, preset: int = 10, crf: int = 42, gop: int = 24) -> list[str]:
+def encode_ivf(raw_path: str | Path, ivf_path: str | Path, preset: int = 10, crf: int = 42, gop: int = 24, svtav1_params: str | None = None) -> list[str]:
     if not ffmpeg_has_encoder("libsvtav1"):
         raise PipelineError(
             "encoder_missing",
@@ -72,8 +76,10 @@ def encode_ivf(raw_path: str | Path, ivf_path: str | Path, preset: int = 10, crf
         "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS),
         "-i", str(raw_path),
         "-c:v", "libsvtav1", "-preset", str(preset), "-crf", str(crf), "-g", str(gop),
-        "-an", "-f", "ivf", str(ivf_path),
     ]
+    if svtav1_params:
+        cmd += ["-svtav1-params", svtav1_params]
+    cmd += ["-an", "-f", "ivf", str(ivf_path)]
     _run_ffmpeg(cmd, "encode")
     return cmd
 

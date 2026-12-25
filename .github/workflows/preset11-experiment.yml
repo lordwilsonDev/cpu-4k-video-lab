@@ -1,0 +1,113 @@
+name: Preset 11 experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_regression:
+        description: "Run deterministic SVT-AV1 7-frame and 120-frame regression"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  preset11-experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install CPU tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-pil python3-numpy jq
+          ffmpeg -version | head -5
+          ffmpeg -hide_banner -encoders | grep -i av1
+          python3 - <<'PY'
+          import PIL, numpy
+          print("Pillow", PIL.__version__, "numpy", numpy.__version__)
+          PY
+
+      - name: Record runner and CPU-only facts
+        run: |
+          mkdir -p evidence
+          python3 pipeline/runner_info.py --out evidence/runner_info.json
+
+      - name: Generate and validate source images
+        run: |
+          set -euo pipefail
+          python3 pipeline/make_assets.py
+          python3 pipeline/check_assets.py
+          sha256sum assets/source_a.png assets/source_b.png
+          sha256sum assets/manifest.json
+          mkdir -p evidence/assets
+          cp assets/source_a.png assets/source_b.png assets/manifest.json evidence/assets/
+
+      - name: Run preset 10 and preset 11 trials on the same generated stream
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_one() {
+            local trial="$1" preset="$2" params="$3"
+            echo "=================================================="
+            echo "TRIAL ${trial} | preset ${preset} | params ${params:-none}"
+            echo "=================================================="
+            bash scripts/run_trial.sh "${trial}" source_a.png "slow push in toward the center" "${preset}" "${params}"
+          }
+          run_one baseline_preset10 10 ""
+          run_one preset11 11 ""
+          run_one preset11_lp2 11 "lp=2"
+
+      - name: Deterministic SVT-AV1 regression
+        if: ${{ inputs.run_regression }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/regression
+          set +e
+          python3 pipeline/cgroup_run.py \
+            --outdir evidence/regression \
+            --limit-bytes 6000000000 \
+            --swap-max 0 \
+            --label regression \
+            -- \
+            python3 pipeline/regression_svt.py --outdir evidence/regression/run \
+            > evidence/regression/stdout.json 2> evidence/regression/stderr.txt
+          CODE=$?
+          set -e
+          echo "${CODE}" > evidence/regression/exit_code.txt
+          echo "regression exit code: ${CODE}"
+          test "${CODE}" -eq 0
+
+      - name: Summarize experiment
+        if: always()
+        run: |
+          python3 pipeline/summarize.py --evidence evidence \
+            --trials baseline_preset10,preset11,preset11_lp2 \
+            --output evidence/SUMMARY.json --markdown evidence/SUMMARY.md || true
+          python3 pipeline/preset11_report.py --evidence evidence \
+            --json evidence/PRESET11_REPORT.json --markdown evidence/PRESET11_REPORT.md || true
+          if [ -f evidence/PRESET11_REPORT.md ]; then
+            cat evidence/PRESET11_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Gate on experiment results
+        if: always()
+        run: |
+          python3 pipeline/gate.py --evidence evidence \
+            --trials baseline_preset10,preset11,preset11_lp2 \
+            --regression "${{ inputs.run_regression }}" \
+            --require-same-raw
+
+      - name: Upload experiment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-4k-preset11-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30

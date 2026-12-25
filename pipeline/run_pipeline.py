@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import platform
+import shutil
 import sys
 import time
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ from common import (
     WIDTH, HEIGHT, FPS, FRAMES, DURATION_SECONDS, MEMORY_LIMIT_BYTES,
     PIPELINE_VERSION, MODE_LABEL, REMOTE_SERVICES,
     sha256_file, now_iso, write_json, ffmpeg_version_line, ffmpeg_has_encoder,
+    expected_raw_bytes,
 )
 from errors import (
     PipelineError, EXIT_INPUT, EXIT_PROMPT, EXIT_OUTPUT, EXIT_TOOL,
@@ -112,10 +114,12 @@ def main() -> int:
     ap.add_argument("--preset", type=int, default=10)
     ap.add_argument("--crf", type=int, default=42)
     ap.add_argument("--gop", type=int, default=24)
+    ap.add_argument("--svtav1-params", default=None)
     ap.add_argument("--keep-intermediates", action="store_true")
     args = ap.parse_args()
 
     outdir = Path(args.outdir)
+    # Stale success evidence must never survive a new attempt.
     try:
         outdir.mkdir(parents=True, exist_ok=True)
         for name in STALE_FILES:
@@ -132,6 +136,8 @@ def main() -> int:
     timings: dict[str, float] = {}
     source_info: dict | None = None
     prompt_spec: dict | None = None
+    raw_sha256: str | None = None
+    raw_hash_seconds: float | None = None
     verification: dict | None = None
     commands: dict = {}
     stage = "validation"
@@ -164,10 +170,12 @@ def main() -> int:
         print(json.dumps(failure, indent=2), file=sys.stderr)
 
     try:
+        # 1. Input contract
         t = time.monotonic()
         source_info = validate_source(args.source)
         timings["validation_seconds"] = round(time.monotonic() - t, 6)
 
+        # 2. Prompt contract
         t = time.monotonic()
         prompt_spec = interpret_prompt(args.prompt)
         timings["prompt_seconds"] = round(time.monotonic() - t, 6)
@@ -175,21 +183,31 @@ def main() -> int:
         if not ffmpeg_has_encoder("libsvtav1"):
             raise PipelineError("encoder_missing", "libsvtav1 encoder is not available in ffmpeg", EXIT_TOOL)
 
+        # 3. Generation: 240 4K frames streamed to a raw yuv420p buffer file.
         stage = "generation"
         t = time.monotonic()
         commands["generation"] = generate_frames(args.source, prompt_spec, raw_path)
         timings["generation_seconds"] = round(time.monotonic() - t, 6)
 
+        # Record the exact raw frame stream, so encoder variants can prove they used identical input.
+        t = time.monotonic()
+        raw_sha256 = sha256_file(raw_path)
+        raw_hash_seconds = round(time.monotonic() - t, 6)
+        timings["raw_hash_seconds"] = raw_hash_seconds
+
+        # 4. Encode: SVT-AV1 to IVF.
         stage = "encode"
         t = time.monotonic()
-        commands["encode"] = encode_ivf(raw_path, ivf_path, args.preset, args.crf, args.gop)
+        commands["encode"] = encode_ivf(raw_path, ivf_path, args.preset, args.crf, args.gop, args.svtav1_params)
         timings["encode_seconds"] = round(time.monotonic() - t, 6)
 
+        # 5. Mux: copy the AV1 stream into a silent, fast-start MP4.
         stage = "mux"
         t = time.monotonic()
         commands["mux"] = mux_mp4(ivf_path, mp4_path, f"{run_id} {prompt_spec['prompt']} [{MODE_LABEL}]")
         timings["mux_seconds"] = round(time.monotonic() - t, 6)
 
+        # 6. Verification: full decode, metadata, frame count, silence, motion.
         stage = "verification"
         t = time.monotonic()
         verification = verify_video(
@@ -253,9 +271,15 @@ def main() -> int:
                 "preset": args.preset,
                 "crf": args.crf,
                 "gop": args.gop,
+                "svtav1_params": args.svtav1_params,
                 "intermediate": "IVF (AV1)",
                 "container": "MP4",
                 "handoff_baseline": "The referenced SVT-AV1 handoff and run 51711037245 were absent from the workspace; deterministic SVT-AV1 regression is recorded separately in regression.json.",
+            },
+            "raw": {
+                "sha256": raw_sha256,
+                "bytes": expected_raw_bytes(),
+                "hash_seconds": raw_hash_seconds,
             },
             "clip": clip_info,
             "timings": timings,
