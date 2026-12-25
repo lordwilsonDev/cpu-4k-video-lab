@@ -19,5 +19,6 @@ Documentation:
 - [Developer reconstruction](docs/DEVELOPER_RECONSTRUCTION.md)
 - [Pass/FAIL/UNVERIFIED table](docs/PASS_FAIL_TABLE.md)
 - [Evidence notes](docs/EVIDENCE.md)
+- [Preset 11 experiment](docs/PRESET11_EXPERIMENT.md)
 
 The earlier SVT-AV1 handoff and run 51711037245 were unavailable. This repo records that gap and provides a fresh deterministic SVT-AV1 regression instead.
