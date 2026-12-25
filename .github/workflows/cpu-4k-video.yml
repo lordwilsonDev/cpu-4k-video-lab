@@ -49,12 +49,15 @@ jobs:
           mkdir -p evidence
           python3 pipeline/runner_info.py --out evidence/runner_info.json
 
-      - name: Validate committed source images
+      - name: Generate and validate source images
         run: |
           set -euo pipefail
+          python3 pipeline/make_assets.py
           python3 pipeline/check_assets.py
           sha256sum assets/source_a.png assets/source_b.png
           sha256sum assets/manifest.json
+          mkdir -p evidence/assets
+          cp assets/source_a.png assets/source_b.png assets/manifest.json evidence/assets/
 
       - name: Run controls before each measured trial
         shell: bash
