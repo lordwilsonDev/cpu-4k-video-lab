@@ -7,8 +7,11 @@ A CPU-only 4K image-to-video milestone on a standard GitHub-hosted Linux runner.
 - Memory: one cgroup v2 boundary, `memory.max = 6000000000` bytes, `memory.swap.max = 0`.
 - Prompt pair: `slow push in toward the center` and `slow pull back from the center`.
 - Sources: two public-safe synthetic 4K PNG test cards generated deterministically by `pipeline/make_assets.py`; dimensions and SHA-256 hashes are recorded before use and copied into the evidence artifact.
+- Encoder default: SVT-AV1 preset 11, CRF 42, GOP 24, with `-svtav1-params lp=2`. The gate checks this default unless a dispatch overrides it.
 
-Final passing run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
+Default verified run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51752123322 (preset 11 + `lp=2`, all three trials)
+
+Earlier preset 10 final run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51740453524
 
 Start with [START-HERE.md](START-HERE.md).
 

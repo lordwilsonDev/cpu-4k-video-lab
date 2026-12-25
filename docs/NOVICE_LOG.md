@@ -108,3 +108,7 @@ First bottleneck remains memory headroom: highest peak is 5,728,964,608 bytes, a
 3. Open `GATE.json` for the list of failed gates, then the trial's `controls/results.json` or `run/manifest.failed.json`.
 4. If an artifact's folder layout looks different from the docs, the archive root is the contents of `evidence/`; the clips are under `<trial>/run/clip.mp4`.
 5. Do not edit old evidence. Rerun after a fix. Failed runs 51737851915 and 51738339428 stay in the history.
+
+## Later default change
+
+The measured trials above used preset 10. A later experiment and main-workflow run (https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51752123322) verified preset 11 with `lp=2` on all three trials. It is now the workflow default, so a new run with the default inputs encodes with preset 11 + `lp=2`. See [MAIN_PRESET11_RUN.md](MAIN_PRESET11_RUN.md).

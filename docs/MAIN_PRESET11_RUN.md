@@ -10,7 +10,7 @@ Final comparison run: https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/
 
 ## Setup
 
-- Manual dispatch of `.github/workflows/cpu-4k-video.yml` with `trial=all`, `run_regression=true`, `preset=11`, `svtav1_params=lp=2`.
+- Manual dispatch of `.github/workflows/cpu-4k-video.yml` with `trial=all`, `run_regression=true`, `preset=11`, `svtav1_params=lp=2`. These are now the workflow defaults.
 - All three measured trials used Source A push, Source A pull, and Source B push with the same prompts as the final run.
 - Each trial ran 15/15 normal controls and 4/4 resource controls, then one cgroup v2 boundary with `memory.max = 6000000000` requested and `memory.swap.max = 0`.
 - The gate now also checks the encoder preset and `-svtav1-params` recorded in each trial manifest. `GATE.json` shows `expected_preset: 11`, `expected_svtav1_params: "lp=2"`, `pass: true`, `failures: []`.
@@ -61,7 +61,7 @@ Deterministic regression still passed:
 
 ## Result
 
-Preset 11 + `lp=2` passed the main workflow across all three trials, including the pull-direction check, with lower peak memory on every trial and 834 MB of headroom. It is a suitable new default candidate. The workflow default is still preset 10; change it only if you want to adopt preset 11 + `lp=2`.
+Preset 11 + `lp=2` passed the main workflow across all three trials, including the pull-direction check, with lower peak memory on every trial and 834 MB of headroom. It is now the default for all measured trials in the main workflow, `scripts/run_trial.sh`, `pipeline/run_pipeline.py`, and `pipeline/gate.py`. The gate expects preset 11 with `lp=2` unless a dispatch overrides the inputs or the experiment workflow skips this check. The deterministic regression intentionally stays on preset 10 with `lp=1`.
 
 ## Artifacts
 
