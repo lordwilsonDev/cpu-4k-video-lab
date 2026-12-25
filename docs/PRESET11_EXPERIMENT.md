@@ -45,7 +45,7 @@ Clip SHA-256 values differ from the final run and from each other. SVT-AV1 witho
 
 Adopt **preset 11 with `lp=2`** as the next candidate. It lowers peak memory by about 543 MB (9.59%) versus the same-run preset 10 baseline and keeps encode time about the same. It also keeps 884,083,712 bytes of headroom under the 6,000,000,000-byte cap. Preset 11 alone does not lower peak memory.
 
-Before making it the default, run the main workflow with preset 11 and `lp=2` across all three trials, including the pull-direction check.
+Follow-up: the main workflow ran with preset 11 and `lp=2` across all three trials, including the pull-direction check, in run https://github.com/lordwilsonDev/cpu-4k-video-lab/actions/runs/51752123322. All three trials passed and peak memory dropped on every trial; see [MAIN_PRESET11_RUN.md](MAIN_PRESET11_RUN.md).
 
 ## Artifacts
 
