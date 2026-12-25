@@ -6,6 +6,7 @@ import argparse
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -72,6 +73,7 @@ def main() -> int:
     ap.add_argument("--limit-bytes", type=int, default=MEMORY_LIMIT_BYTES)
     ap.add_argument("--swap-max", type=int, default=0)
     ap.add_argument("--label", default="run")
+    ap.add_argument("--timeout-seconds", type=float, default=None)
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     args = ap.parse_args()
     cmd = args.cmd
@@ -177,19 +179,48 @@ echo 1 > {shlex.quote(str(cg_path / 'memory.oom.group'))}
     })
 
     def preexec() -> None:
-        # Move this child into the boundary before exec. Descendants inherit it.
+        os.setsid()
         with open(cg_path / "cgroup.procs", "w", encoding="ascii") as f:
             f.write(str(os.getpid()))
 
     env = os.environ.copy()
     env["CGROUP_DIR"] = str(cg_path)
     child = None
+    timed_out = False
     try:
         child = subprocess.Popen(cmd, preexec_fn=preexec, env=env)
-        returncode = child.wait()
+        if args.timeout_seconds is None:
+            returncode = child.wait()
+        else:
+            deadline = time.monotonic() + args.timeout_seconds
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    try:
+                        os.killpg(child.pid, signal.SIGINT)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        returncode = child.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        returncode = child.wait()
+                    break
+                try:
+                    returncode = child.wait(timeout=remaining)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
     except KeyboardInterrupt:
         if child is not None:
-            child.send_signal(2)
+            try:
+                os.killpg(child.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
             try:
                 child.wait(timeout=10)
             except Exception:
@@ -206,41 +237,65 @@ echo 1 > {shlex.quote(str(cg_path / 'memory.oom.group'))}
     except ValueError:
         peak = None
     procs = _read(cg_path / "cgroup.procs")
+    leftover_killed = False
+    if procs:
+        leftover_killed = True
+        _root_shell(f"echo 1 > {shlex.quote(str(cg_path / 'cgroup.kill'))} 2>/dev/null || true")
+        for _ in range(30):
+            if _read(cg_path / "cgroup.procs") == "":
+                break
+            time.sleep(0.1)
+    procs_after_cleanup = _read(cg_path / "cgroup.procs")
     current = _read(cg_path / "memory.current")
     swap_current = _read(cg_path / "memory.swap.current")
+    max_raw = _read(cg_path / "memory.max")
+    swap_raw = _read(cg_path / "memory.swap.max")
+    try:
+        effective_limit = int(max_raw)
+    except ValueError:
+        effective_limit = None
+    cap_ok = (
+        effective_limit is not None
+        and (args.limit_bytes - 4096) <= effective_limit <= args.limit_bytes
+    )
 
     cg_result.update({
         "ended_at": ended_at,
         "elapsed_seconds": round(elapsed, 6),
-        "memory_max_raw": _read(cg_path / "memory.max"),
-        "memory_swap_max_raw": _read(cg_path / "memory.swap.max"),
+        "timeout_seconds": args.timeout_seconds,
+        "timed_out": timed_out,
+        "memory_max_raw": max_raw,
+        "effective_limit_bytes": effective_limit,
+        "memory_swap_max_raw": swap_raw,
         "memory_peak_bytes": peak,
         "memory_current_bytes": int(current) if current.isdigit() else None,
         "memory_swap_current_bytes": int(swap_current) if swap_current.isdigit() else None,
         "memory_events": events,
         "memory_events_raw": events_text,
         "cgroup_procs_after_exit": procs,
+        "leftover_procs_killed": leftover_killed,
+        "procs_empty_after_cleanup": procs_after_cleanup == "",
         "child_returncode": returncode,
         "child_exit_code": returncode if returncode >= 0 else 128 + abs(returncode),
         "child_signal": (-returncode) if returncode < 0 else None,
     })
 
     oom_kill = events.get("oom_kill", 0)
-    if oom_kill > 0 or returncode in (-9, 137):
+    if oom_kill > 0:
         outcome = "oom_killed"
         exit_code = EXIT_MEMORY
-    elif returncode in (124, 130, -2) or (child is None):
+    elif timed_out or returncode in (124, 130, -2):
         outcome = "interrupted"
         exit_code = EXIT_INTERRUPTED
     elif peak is None or peak >= args.limit_bytes:
         outcome = "memory_limit_exceeded"
         exit_code = EXIT_MEMORY
+    elif not cap_ok or swap_raw != "0":
+        outcome = "boundary_not_enforced"
+        exit_code = EXIT_MEMORY
     elif returncode != 0:
         outcome = "child_failed"
         exit_code = returncode if 1 <= returncode <= 125 else 1
-    elif _read(cg_path / "memory_swap_max_raw") != "0" or _read(cg_path / "memory_max_raw") != str(args.limit_bytes):
-        outcome = "boundary_not_enforced"
-        exit_code = EXIT_MEMORY
     else:
         outcome = "ok"
         exit_code = 0
@@ -249,7 +304,7 @@ echo 1 > {shlex.quote(str(cg_path / 'memory.oom.group'))}
         "outcome": outcome,
         "exit_code": exit_code,
         "peak_strictly_below_limit": bool(peak is not None and peak < args.limit_bytes),
-        "swap_disabled": _read(cg_path / "memory.swap.max") == "0",
+        "swap_disabled": swap_raw == "0",
         "all_processes_inside_boundary": True,
         "procs_empty_after_exit": procs == "",
     })
