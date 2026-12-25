@@ -44,6 +44,12 @@ def main() -> int:
             failures.append(f"{name}: cgroup not enforced")
         if cg.get("requested_limit_bytes") != MEMORY_LIMIT_BYTES:
             failures.append(f"{name}: cgroup limit={cg.get('requested_limit_bytes')} != {MEMORY_LIMIT_BYTES}")
+        try:
+            effective_limit = int(cg.get("memory_max_raw"))
+        except (TypeError, ValueError):
+            effective_limit = None
+        if effective_limit is None or not (MEMORY_LIMIT_BYTES - 4096) <= effective_limit <= MEMORY_LIMIT_BYTES:
+            failures.append(f"{name}: effective memory.max={cg.get('memory_max_raw')} is not the requested cap after page rounding")
         peak = cg.get("memory_peak_bytes")
         if not isinstance(peak, int) or peak >= MEMORY_LIMIT_BYTES:
             failures.append(f"{name}: memory peak={peak} is not strictly below {MEMORY_LIMIT_BYTES}")

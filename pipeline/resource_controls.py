@@ -56,11 +56,11 @@ def run_resource_controls(outdir: Path) -> dict:
     events = cg.get("memory_events") or {}
     pass_low = (
         r.returncode == 8 and cg.get("outcome") == "oom_killed" and events.get("oom_kill", 0) > 0
-        and cg.get("peak_strictly_below_limit") is False
     )
     _add(cases, "resource_low_cap_enforced", "oom_killed:memory_events.oom_kill>0", pass_low,
          {"cgroup_exit_code": r.returncode, "outcome": cg.get("outcome"), "memory_events": events,
           "memory_peak_bytes": cg.get("memory_peak_bytes"), "limit_bytes": cg.get("requested_limit_bytes"),
+          "effective_limit_bytes": cg.get("effective_limit_bytes"),
           "stderr_tail": (r.stderr or "")[-300:]},
          "cgroup memory limit", {"cgroup_json": str(low_run / "cgroup.json")})
 
@@ -68,17 +68,14 @@ def run_resource_controls(outdir: Path) -> dict:
     intdir.mkdir(parents=True, exist_ok=True)
     int_run = intdir / "run"
     int_run.mkdir(exist_ok=True)
-    timeout_cmd = [
-        "timeout", "--signal=INT", "--kill-after=5", "1.5",
+    cmd = [
+        PY, str(ROOT / "pipeline" / "cgroup_run.py"),
+        "--outdir", str(intdir), "--limit-bytes", str(MEMORY_LIMIT_BYTES), "--swap-max", "0",
+        "--label", "interrupt", "--timeout-seconds", "1.5", "--",
         PY, str(ROOT / "pipeline" / "run_pipeline.py"),
         "--source", str(SOURCE_A), "--prompt", PUSH,
         "--outdir", str(int_run), "--run-id", "interrupted-control",
     ]
-    cmd = [
-        PY, str(ROOT / "pipeline" / "cgroup_run.py"),
-        "--outdir", str(intdir), "--limit-bytes", str(MEMORY_LIMIT_BYTES), "--swap-max", "0",
-        "--label", "interrupt", "--",
-    ] + timeout_cmd
     r = _run(cmd)
     cg = json.loads((intdir / "cgroup.json").read_text()) if (intdir / "cgroup.json").exists() else {}
     failed = json.loads((int_run / "manifest.failed.json").read_text()) if (int_run / "manifest.failed.json").exists() else {}
@@ -87,10 +84,12 @@ def run_resource_controls(outdir: Path) -> dict:
         and failed.get("status") == "fail"
         and failed.get("error", {}).get("category") in ("interrupted", "tool_error")
         and cg.get("outcome") in ("interrupted", "child_failed")
+        and cg.get("timed_out") is True
     )
     _add(cases, "resource_interrupted_run", "interrupted:no_success_manifest", pass_int,
          {"cgroup_exit_code": r.returncode, "cgroup_outcome": cg.get("outcome"),
-          "child_exit_code": cg.get("child_exit_code"), "success_manifest_exists": (int_run / "manifest.json").exists(),
+          "timed_out": cg.get("timed_out"), "child_exit_code": cg.get("child_exit_code"),
+          "success_manifest_exists": (int_run / "manifest.json").exists(),
           "failure_category": failed.get("error", {}).get("category"),
           "failure_message": failed.get("error", {}).get("message")},
          "run_pipeline interrupt handler", {"cgroup_json": str(intdir / "cgroup.json")})
