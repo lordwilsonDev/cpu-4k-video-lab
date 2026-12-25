@@ -120,6 +120,11 @@ jobs:
             cat evidence/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Gate on required results
+        if: always()
+        run: |
+          python3 pipeline/gate.py --evidence evidence --trial "${{ inputs.trial }}" --regression "${{ inputs.run_regression }}"
+
       - name: Upload evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -128,8 +133,3 @@ jobs:
           path: evidence/
           if-no-files-found: error
           retention-days: 30
-
-      - name: Gate on required results
-        if: always()
-        run: |
-          python3 pipeline/gate.py --evidence evidence --trial "${{ inputs.trial }}" --regression "${{ inputs.run_regression }}"

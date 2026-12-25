@@ -31,7 +31,7 @@ def collect(evidence: Path) -> dict:
     names = list(ALL_TRIALS)
     if evidence.exists():
         for d in sorted(evidence.iterdir()):
-            if d.is_dir() and (d / "run").exists() and d.name not in names:
+            if d.is_dir() and (d / "run").exists() and d.name not in names and d.name != "regression":
                 names.append(d.name)
     for name in names:
         base = evidence / name
