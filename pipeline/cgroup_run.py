@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import pwd
 import re
 import shlex
 import subprocess
@@ -83,6 +82,28 @@ def main() -> int:
         return 2
 
     outdir = Path(args.outdir)
+
+    # The cgroup pseudo-files are root-owned. Re-exec this wrapper under sudo
+    # so the child can move itself into the cgroup before exec. The elevated
+    # process chowns the evidence back to the invoking runner user at the end.
+    if os.geteuid() != 0:
+        if not _sudo_ok():
+            try:
+                outdir.mkdir(parents=True, exist_ok=True)
+                write_json(outdir / "cgroup.json", {
+                    "cgroup_version": "2",
+                    "enforced": False,
+                    "outcome": "setup_failed",
+                    "error": "sudo -n is not available; cannot create an enforced cgroup v2 boundary",
+                })
+            except OSError:
+                pass
+            print("cgroup_run: sudo -n is not available", file=sys.stderr)
+            return EXIT_MEMORY
+        elevated = ["sudo", "-n", sys.executable, str(Path(__file__).resolve())] + sys.argv[1:]
+        r = subprocess.run(elevated)
+        return r.returncode
+
     try:
         outdir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -118,9 +139,8 @@ def main() -> int:
         print(cg_result["error"], file=sys.stderr)
         return EXIT_MEMORY
 
-    uid = os.getuid()
-    gid = os.getgid()
-    user = pwd.getpwuid(uid).pw_name
+    target_uid = int(os.environ.get("SUDO_UID", "0") or 0)
+    target_gid = int(os.environ.get("SUDO_GID", "0") or 0)
     setup = f"""
 set -e
 if ! grep -qw memory /sys/fs/cgroup/cgroup.subtree_control; then
@@ -131,7 +151,6 @@ mkdir -p {shlex.quote(str(cg_path))}
 echo {args.limit_bytes} > {shlex.quote(str(cg_path / 'memory.max'))}
 echo {args.swap_max} > {shlex.quote(str(cg_path / 'memory.swap.max'))}
 echo 1 > {shlex.quote(str(cg_path / 'memory.oom.group'))}
-chown -R {uid}:{gid} {shlex.quote(str(cg_path))}
 """
     sr = _root_shell(setup)
     if sr.returncode != 0:
@@ -158,6 +177,7 @@ chown -R {uid}:{gid} {shlex.quote(str(cg_path))}
     })
 
     def preexec() -> None:
+        # Move this child into the boundary before exec. Descendants inherit it.
         with open(cg_path / "cgroup.procs", "w", encoding="ascii") as f:
             f.write(str(os.getpid()))
 
@@ -235,6 +255,8 @@ chown -R {uid}:{gid} {shlex.quote(str(cg_path))}
     })
     write_json(outdir / "cgroup.json", cg_result)
 
+    # Give the artifact back to the invoking runner user and clean up the cgroup.
+    _root_shell(f"chown -R {target_uid}:{target_gid} {shlex.quote(str(outdir))} 2>/dev/null || true")
     _root_shell(f"rmdir {shlex.quote(str(cg_path))} 2>/dev/null || true")
     return exit_code
 
