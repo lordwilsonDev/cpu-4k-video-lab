@@ -64,7 +64,7 @@ def generate_frames(source: str | Path, spec: dict, raw_path: str | Path) -> lis
     return cmd
 
 
-def encode_ivf(raw_path: str | Path, ivf_path: str | Path, preset: int = 10, crf: int = 42, gop: int = 24, svtav1_params: str | None = None) -> list[str]:
+def encode_ivf(raw_path: str | Path, ivf_path: str | Path, preset: int = 11, crf: int = 42, gop: int = 24, svtav1_params: str | None = "lp=2") -> list[str]:
     if not ffmpeg_has_encoder("libsvtav1"):
         raise PipelineError(
             "encoder_missing",

@@ -111,12 +111,14 @@ def main() -> int:
     ap.add_argument("--prompt", required=True)
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--run-id", default=None)
-    ap.add_argument("--preset", type=int, default=10)
+    ap.add_argument("--preset", type=int, default=11)
     ap.add_argument("--crf", type=int, default=42)
     ap.add_argument("--gop", type=int, default=24)
-    ap.add_argument("--svtav1-params", default=None)
+    ap.add_argument("--svtav1-params", default="lp=2")
     ap.add_argument("--keep-intermediates", action="store_true")
     args = ap.parse_args()
+    # An explicit empty string disables extra SVT-AV1 params.
+    args.svtav1_params = (args.svtav1_params or "").strip() or None
 
     outdir = Path(args.outdir)
     # Stale success evidence must never survive a new attempt.
